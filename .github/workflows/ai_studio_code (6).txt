@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">My AI Agent</string>
+    <string name="service_desc">Personal AI Agent যা আপনার কমান্ড অনুযায়ী ফোনের স্ক্রিন দেখে কাজ করে।</string>
+</resources>
