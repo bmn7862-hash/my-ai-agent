@@ -1,0 +1,807 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Generate Android project files
+        run: |
+          mkdir -p app/src/main/java/com/myagent/phoneai app/src/main/res/layout app/src/main/res/xml app/src/main/res/values
+
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "PersonalPhoneAgent"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF
+
+          cat << 'EOF' > app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.myagent.phoneai"
+              compileSdk = 34
+
+              defaultConfig {
+                  applicationId = "com.myagent.phoneai"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+
+          dependencies {
+              implementation("androidx.core:core-ktx:1.13.1")
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("com.google.android.material:material:1.12.0")
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values/strings.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">My AI Agent</string>
+              <string name="service_desc">Personal AI Agent</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/xml/accessibility_service_config.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
+              android:canPerformGestures="true"
+              android:canRetrieveWindowContent="true"
+              android:description="@string/service_desc"
+              android:notificationTimeout="100" />
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@android:drawable/sym_def_app_icon"
+                  android:label="@string/app_name"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.Material3.DayNight">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <service
+                      android:name=".AgentAccessibilityService"
+                      android:exported="true"
+                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                      <intent-filter>
+                          <action android:name="android.accessibilityservice.AccessibilityService" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.accessibilityservice"
+                          android:resource="@xml/accessibility_service_config" />
+                  </service>
+
+              </application>
+
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/layout/activity_main.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="16dp">
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:orientation="vertical">
+
+                  <TextView
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:text="পার্সোনাল এআই ফোন এজেন্ট"
+                      android:textSize="22sp"
+                      android:textStyle="bold"
+                      android:paddingBottom="8dp" />
+
+                  <TextView
+                      android:id="@+id/tvServiceStatus"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:text="Accessibility স্ট্যাটাস: বন্ধ আছে"
+                      android:textSize="14sp"
+                      android:paddingBottom="8dp" />
+
+                  <Button
+                      android:id="@+id/btnAccessibility"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:text="Accessibility Permission চালু করুন" />
+
+                  <EditText
+                      android:id="@+id/etApiKey"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="12dp"
+                      android:hint="Gemini API Key দিন"
+                      android:inputType="textPassword" />
+
+                  <EditText
+                      android:id="@+id/etModel"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="8dp"
+                      android:hint="মডেল (যেমন: gemini-3.8-flash)"
+                      android:text="gemini-3.8-flash"
+                      android:inputType="text" />
+
+                  <EditText
+                      android:id="@+id/etCommand"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="14dp"
+                      android:hint="কমান্ড লিখুন (যেমন: WhatsApp Business থেকে করিমকে লিখো কেমন আছো)"
+                      android:minLines="3"
+                      android:gravity="top" />
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="8dp"
+                      android:orientation="horizontal">
+
+                      <Button
+                          android:id="@+id/btnVoice"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:layout_marginEnd="6dp"
+                          android:text="ভয়েস কমান্ড" />
+
+                      <Button
+                          android:id="@+id/btnRun"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:layout_marginEnd="6dp"
+                          android:text="কাজ শুরু" />
+
+                      <Button
+                          android:id="@+id/btnStop"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="থামান" />
+                  </LinearLayout>
+
+                  <TextView
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="16dp"
+                      android:text="কাজের বিবরণ (Logs):"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/tvLogs"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="6dp"
+                      android:text="এজেন্ট প্রস্তুত..."
+                      android:textSize="13sp" />
+
+              </LinearLayout>
+          </ScrollView>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/myagent/phoneai/GeminiClient.kt
+          package com.myagent.phoneai
+
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.io.BufferedReader
+          import java.io.InputStreamReader
+          import java.io.OutputStreamWriter
+          import java.net.HttpURLConnection
+          import java.net.URL
+
+          object GeminiClient {
+
+              fun decideNextAction(
+                  apiKey: String,
+                  modelName: String,
+                  userGoal: String,
+                  installedApps: String,
+                  currentPackage: String,
+                  screenElements: String,
+                  history: List<String>
+              ): JSONObject {
+                  val systemPrompt = """
+                      You are an autonomous Android Phone AI Agent. Your job is to complete the user's task step-by-step on their Android phone.
+                      The user may give commands in Bengali or English (e.g., sending WhatsApp messages, choosing a specific app like WhatsApp vs WhatsApp Business, attaching and sending a photo from Gallery, opening settings, etc.).
+
+                      You MUST respond with ONLY a valid JSON object using ONE of these actions:
+                      1. {"action": "open_app", "app_name": "exact or partial app name", "thought": "reason"}
+                      2. {"action": "click", "index": 0, "thought": "reason"}
+                      3. {"action": "type", "index": 0, "text": "text to type", "thought": "reason"}
+                      4. {"action": "scroll", "direction": "down", "thought": "reason"}
+                      5. {"action": "back", "thought": "reason"}
+                      6. {"action": "home", "thought": "reason"}
+                      7. {"action": "wait", "thought": "reason"}
+                      8. {"action": "done", "message": "Bengali summary of result", "thought": "reason"}
+
+                      Rules:
+                      - Look at the "Installed Apps" list when using open_app.
+                      - Look carefully at the "Screen Elements" indices [0], [1], etc. before clicking or typing.
+                      - To send a photo in WhatsApp: open the contact chat -> click Attach / Paperclip icon -> click Gallery -> select photo -> click Send.
+                      - Never repeat the exact same failed action endlessly. If stuck, try scroll, back, or done with explanation.
+                      - Keep "message" in "done" polite and in Bengali.
+                  """.trimIndent()
+
+                  val userContent = """
+                      User Goal: $userGoal
+                      Current Active App Package: $currentPackage
+                      Installed Apps: $installedApps
+                      Action History So Far: ${history.joinToString(" -> ")}
+                      Current Screen Elements:
+                      $screenElements
+                  """.trimIndent()
+
+                  val payload = JSONObject().apply {
+                      put("systemInstruction", JSONObject().apply {
+                          put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
+                      })
+                      put("contents", JSONArray().put(JSONObject().apply {
+                          put("role", "user")
+                          put("parts", JSONArray().put(JSONObject().put("text", userContent)))
+                      }))
+                      put("generationConfig", JSONObject().apply {
+                          put("responseMimeType", "application/json")
+                          put("temperature", 0.2)
+                      })
+                  }
+
+                  val cleanModel = modelName.trim().ifEmpty { "gemini-3.8-flash" }
+                  val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=${apiKey.trim()}"
+                  val url = URL(endpoint)
+                  val conn = (url.openConnection() as HttpURLConnection).apply {
+                      requestMethod = "POST"
+                      setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                      connectTimeout = 20000
+                      readTimeout = 30000
+                      doOutput = true
+                  }
+
+                  OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                      writer.write(payload.toString())
+                      writer.flush()
+                  }
+
+                  val responseCode = conn.responseCode
+                  val stream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
+                  val responseBody = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+
+                  if (responseCode !in 200..299) {
+                      throw RuntimeException("API Error ($responseCode): $responseBody")
+                  }
+
+                  val root = JSONObject(responseBody)
+                  val rawText = root
+                      .getJSONArray("candidates")
+                      .getJSONObject(0)
+                      .getJSONObject("content")
+                      .getJSONArray("parts")
+                      .getJSONObject(0)
+                      .getString("text")
+                      .trim()
+                      .removePrefix("```json")
+                      .removePrefix("```")
+                      .removeSuffix("```")
+                      .trim()
+
+                  return JSONObject(rawText)
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/myagent/phoneai/AgentAccessibilityService.kt
+          package com.myagent.phoneai
+
+          import android.accessibilityservice.AccessibilityService
+          import android.accessibilityservice.GestureDescription
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.graphics.Path
+          import android.graphics.Rect
+          import android.os.Bundle
+          import android.os.Handler
+          import android.os.Looper
+          import android.view.accessibility.AccessibilityEvent
+          import android.view.accessibility.AccessibilityNodeInfo
+          import android.widget.Toast
+          import java.util.concurrent.Executors
+
+          class AgentAccessibilityService : AccessibilityService() {
+
+              companion object {
+                  @Volatile
+                  var instance: AgentAccessibilityService? = null
+              }
+
+              data class UiItem(
+                  val index: Int,
+                  val label: String,
+                  val bounds: Rect,
+                  val clickable: Boolean,
+                  val editable: Boolean,
+                  val node: AccessibilityNodeInfo
+              )
+
+              @Volatile
+              private var isRunning = false
+              private val executor = Executors.newSingleThreadExecutor()
+              private val mainHandler = Handler(Looper.getMainLooper())
+              var onLog: ((String) -> Unit)? = null
+
+              override fun onServiceConnected() {
+                  super.onServiceConnected()
+                  instance = this
+              }
+
+              override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+              }
+
+              override fun onInterrupt() {
+                  isRunning = false
+              }
+
+              override fun onDestroy() {
+                  super.onDestroy()
+                  isRunning = false
+                  instance = null
+              }
+
+              fun stopTask() {
+                  isRunning = false
+                  log("কাজ থামানো হয়েছে।")
+              }
+
+              fun startTask(apiKey: String, modelName: String, goal: String) {
+                  if (isRunning) {
+                      log("আগের একটি কাজ চলছে, দয়া করে অপেক্ষা করুন বা থামান।")
+                      return
+                  }
+                  isRunning = true
+                  executor.execute {
+                      val history = mutableListOf<String>()
+                      val installedApps = getInstalledAppNames()
+                      log("নতুন কাজ শুরু: $goal")
+
+                      try {
+                          for (step in 1..15) {
+                              if (!isRunning) break
+
+                              val uiItems = mutableListOf<UiItem>()
+                              var currentPkg = "unknown"
+
+                              val latch = java.util.concurrent.CountDownLatch(1)
+                              mainHandler.post {
+                                  val root = rootInActiveWindow
+                                  if (root != null) {
+                                      currentPkg = root.packageName?.toString() ?: "unknown"
+                                      collectNodes(root, uiItems)
+                                  }
+                                  latch.countDown()
+                              }
+                              latch.await()
+
+                              val screenSummary = if (uiItems.isEmpty()) {
+                                  "(স্ক্রিনে কোনো ইন্টারঅ্যাক্টিভ এলিমেন্ট পাওয়া যায়নি)"
+                              } else {
+                                  uiItems.joinToString("\n") { "[${it.index}] ${it.label}" }
+                              }
+
+                              log("ধাপ $step: AI চিন্তা করছে...")
+                              val decision = GeminiClient.decideNextAction(
+                                  apiKey = apiKey,
+                                  modelName = modelName,
+                                  userGoal = goal,
+                                  installedApps = installedApps,
+                                  currentPackage = currentPkg,
+                                  screenElements = screenSummary,
+                                  history = history
+                              )
+
+                              if (!isRunning) break
+
+                              val action = decision.optString("action", "done")
+                              val thought = decision.optString("thought", "")
+                              log("AI ($action): $thought")
+                              history.add("$action($thought)")
+
+                              when (action) {
+                                  "open_app" -> {
+                                      val appName = decision.optString("app_name", "")
+                                      val opened = openAppByName(appName)
+                                      if (!opened) log("অ্যাপ খুঁজে পাওয়া যায়নি: $appName")
+                                  }
+                                  "click" -> {
+                                      val idx = decision.optInt("index", -1)
+                                      val item = uiItems.firstOrNull { it.index == idx }
+                                      if (item != null) {
+                                          clickItem(item)
+                                      } else {
+                                          log("ভুল ইনডেক্স ক্লিক: $idx")
+                                      }
+                                  }
+                                  "type" -> {
+                                      val idx = decision.optInt("index", -1)
+                                      val text = decision.optString("text", "")
+                                      val item = uiItems.firstOrNull { it.index == idx }
+                                      if (item != null) {
+                                          typeText(item, text)
+                                      } else {
+                                          log("ভুল ইনডেক্স টাইপ: $idx")
+                                      }
+                                  }
+                                  "scroll" -> {
+                                      val dir = decision.optString("direction", "down")
+                                      swipeScroll(dir)
+                                  }
+                                  "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
+                                  "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
+                                  "wait" -> Thread.sleep(1500)
+                                  "done" -> {
+                                      val msg = decision.optString("message", "কাজ সম্পন্ন হয়েছে।")
+                                      log("সমাপ্ত: $msg")
+                                      showToast(msg)
+                                      break
+                                  }
+                                  else -> {
+                                      log("অজানা অ্যাকশন: $action")
+                                      break
+                                  }
+                              }
+
+                              Thread.sleep(1800)
+                          }
+                      } catch (e: Exception) {
+                          log("ত্রুটি: ${e.message}")
+                      } finally {
+                          isRunning = false
+                      }
+                  }
+              }
+
+              private fun collectNodes(node: AccessibilityNodeInfo?, list: MutableList<UiItem>) {
+                  if (node == null || list.size >= 60) return
+                  val text = node.text?.toString()?.trim().orEmpty()
+                  val desc = node.contentDescription?.toString()?.trim().orEmpty()
+                  val isClick = node.isClickable
+                  val isEdit = node.isEditable
+
+                  if (text.isNotEmpty() || desc.isNotEmpty() || isClick || isEdit) {
+                      val rect = Rect()
+                      node.getBoundsInScreen(rect)
+                      if (rect.width() > 0 && rect.height() > 0) {
+                          val typeTag = when {
+                              isEdit -> "Input"
+                              isClick -> "Btn"
+                              else -> "Text"
+                          }
+                          val combined = listOf(text, desc).filter { it.isNotEmpty() }.joinToString(" | ")
+                          val label = "($typeTag) ${combined.ifEmpty { "NoText" }}"
+                          list.add(UiItem(list.size, label, rect, isClick, isEdit, node))
+                      }
+                  }
+
+                  for (i in 0 until node.childCount) {
+                      collectNodes(node.getChild(i), list)
+                  }
+              }
+
+              private fun clickItem(item: UiItem) {
+                  val latch = java.util.concurrent.CountDownLatch(1)
+                  mainHandler.post {
+                      var clicked = item.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                      if (!clicked) {
+                          var parent = item.node.parent
+                          while (parent != null && !clicked) {
+                              if (parent.isClickable) {
+                                  clicked = parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                              }
+                              parent = parent.parent
+                          }
+                      }
+                      if (!clicked) {
+                          tapCoordinates(item.bounds.centerX().toFloat(), item.bounds.centerY().toFloat())
+                      }
+                      latch.countDown()
+                  }
+                  latch.await()
+              }
+
+              private fun typeText(item: UiItem, text: String) {
+                  val latch = java.util.concurrent.CountDownLatch(1)
+                  mainHandler.post {
+                      item.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                      item.node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                      val args = Bundle().apply {
+                          putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                      }
+                      val success = item.node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                      if (!success) {
+                          val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                          focused?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                      }
+                      latch.countDown()
+                  }
+                  latch.await()
+              }
+
+              private fun tapCoordinates(x: Float, y: Float) {
+                  val path = Path().apply { moveTo(x, y) }
+                  val gesture = GestureDescription.Builder()
+                      .addStroke(GestureDescription.StrokeDescription(path, 0, 100))
+                      .build()
+                  dispatchGesture(gesture, null, null)
+              }
+
+              private fun swipeScroll(direction: String) {
+                  val dm = resources.displayMetrics
+                  val x = dm.widthPixels / 2f
+                  val startY = if (direction == "up") dm.heightPixels * 0.3f else dm.heightPixels * 0.75f
+                  val endY = if (direction == "up") dm.heightPixels * 0.75f else dm.heightPixels * 0.3f
+                  val path = Path().apply {
+                      moveTo(x, startY)
+                      lineTo(x, endY)
+                  }
+                  val gesture = GestureDescription.Builder()
+                      .addStroke(GestureDescription.StrokeDescription(path, 0, 400))
+                      .build()
+                  dispatchGesture(gesture, null, null)
+              }
+
+              private fun getInstalledAppNames(): String {
+                  val pm = packageManager
+                  val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+                  return apps.mapNotNull { info ->
+                      if (pm.getLaunchIntentForPackage(info.packageName) != null) {
+                          info.loadLabel(pm).toString()
+                      } else null
+                  }.distinct().sorted().take(80).joinToString(", ")
+              }
+
+              private fun openAppByName(targetName: String): Boolean {
+                  val pm = packageManager
+                  val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+                  val launchable = apps.filter { pm.getLaunchIntentForPackage(it.packageName) != null }
+
+                  val match = launchable.firstOrNull {
+                      it.loadLabel(pm).toString().equals(targetName, ignoreCase = true)
+                  } ?: launchable.firstOrNull {
+                      it.loadLabel(pm).toString().contains(targetName, ignoreCase = true)
+                  }
+
+                  return if (match != null) {
+                      val intent = pm.getLaunchIntentForPackage(match.packageName)
+                      intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                      startActivity(intent)
+                      true
+                  } else {
+                      false
+                  }
+              }
+
+              private fun log(message: String) {
+                  mainHandler.post { onLog?.invoke(message) }
+              }
+
+              private fun showToast(msg: String) {
+                  mainHandler.post { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/myagent/phoneai/MainActivity.kt
+          package com.myagent.phoneai
+
+          import android.content.Context
+          import android.content.Intent
+          import android.os.Bundle
+          import android.provider.Settings
+          import android.speech.RecognizerIntent
+          import android.widget.Button
+          import android.widget.EditText
+          import android.widget.TextView
+          import android.widget.Toast
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.appcompat.app.AppCompatActivity
+
+          class MainActivity : AppCompatActivity() {
+
+              private lateinit var tvStatus: TextView
+              private lateinit var tvLogs: TextView
+              private lateinit var etApiKey: EditText
+              private lateinit var etModel: EditText
+              private lateinit var etCommand: EditText
+
+              private val speechLauncher =
+                  registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+                      if (result.resultCode == RESULT_OK) {
+                          val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                          val spokenText = matches?.firstOrNull()
+                          if (!spokenText.isNullOrBlank()) {
+                              etCommand.setText(spokenText)
+                          }
+                      }
+                  }
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+
+                  tvStatus = findViewById(R.id.tvServiceStatus)
+                  tvLogs = findViewById(R.id.tvLogs)
+                  etApiKey = findViewById(R.id.etApiKey)
+                  etModel = findViewById(R.id.etModel)
+                  etCommand = findViewById(R.id.etCommand)
+
+                  val prefs = getSharedPreferences("agent_prefs", Context.MODE_PRIVATE)
+                  etApiKey.setText(prefs.getString("api_key", ""))
+                  etModel.setText(prefs.getString("model", "gemini-3.8-flash"))
+
+                  findViewById<Button>(R.id.btnAccessibility).setOnClickListener {
+                      startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                  }
+
+                  findViewById<Button>(R.id.btnVoice).setOnClickListener {
+                      val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                          putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                          putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+                          putExtra(RecognizerIntent.EXTRA_PROMPT, "আপনার কমান্ড বলুন...")
+                      }
+                      try {
+                          speechLauncher.launch(intent)
+                      } catch (e: Exception) {
+                          Toast.makeText(this, "ভয়েস সার্ভিস পাওয়া যায়নি", Toast.LENGTH_SHORT).show()
+                      }
+                  }
+
+                  findViewById<Button>(R.id.btnRun).setOnClickListener {
+                      val key = etApiKey.text.toString().trim()
+                      val model = etModel.text.toString().trim().ifEmpty { "gemini-3.8-flash" }
+                      val cmd = etCommand.text.toString().trim()
+
+                      if (key.isEmpty()) {
+                          Toast.makeText(this, "আগে Gemini API Key দিন!", Toast.LENGTH_SHORT).show()
+                          return@setOnClickListener
+                      }
+                      if (cmd.isEmpty()) {
+                          Toast.makeText(this, "একটি কমান্ড লিখুন বা বলুন!", Toast.LENGTH_SHORT).show()
+                          return@setOnClickListener
+                      }
+
+                      prefs.edit()
+                          .putString("api_key", key)
+                          .putString("model", model)
+                          .apply()
+
+                      val service = AgentAccessibilityService.instance
+                      if (service == null) {
+                          Toast.makeText(this, "দয়া করে আগে Accessibility Permission চালু করুন!", Toast.LENGTH_LONG).show()
+                          startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                          return@setOnClickListener
+                      }
+
+                      tvLogs.text = "কাজ শুরু হচ্ছে...\n"
+                      service.onLog = { msg ->
+                          tvLogs.append("• $msg\n")
+                      }
+                      service.startTask(key, model, cmd)
+                  }
+
+                  findViewById<Button>(R.id.btnStop).setOnClickListener {
+                      AgentAccessibilityService.instance?.stopTask()
+                  }
+              }
+
+              override fun onResume() {
+                  super.onResume()
+                  val connected = AgentAccessibilityService.instance != null
+                  tvStatus.text = if (connected) {
+                      "Accessibility স্ট্যাটাস: চালু আছে (প্রস্তুত ✅)"
+                  } else {
+                      "Accessibility স্ট্যাটাস: বন্ধ আছে ❌"
+                  }
+                  AgentAccessibilityService.instance?.onLog = { msg ->
+                      tvLogs.append("• $msg\n")
+                  }
+              }
+          }
+          EOF
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Personal-AI-Agent-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
